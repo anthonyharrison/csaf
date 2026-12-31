@@ -159,7 +159,7 @@ def main(argv=None):
         csaf_gen.set_header_title(args["header"])
         csaf_gen.set_id(args["id"])
         # Process product tree file
-        with open(args["product"]) as csv_file:
+        with open(args["product"], encoding="utf-8-sig") as csv_file:
             product_data = csv.DictReader(csv_file)
             if product_data is None or product_data.fieldnames is None:
                 print("[ERROR] Unable to process product tree")
@@ -172,7 +172,7 @@ def main(argv=None):
                     )
 
         # Process vulnerabilities file
-        with open(args["vulnerabilities"]) as csv_file:
+        with open(args["vulnerabilities"], encoding="utf-8-sig") as csv_file:
             vuln_data = csv.DictReader(csv_file)
             if vuln_data is None or vuln_data.fieldnames is None:
                 print("[ERROR] Unable to process vulnerability data")

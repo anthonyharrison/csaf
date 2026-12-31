@@ -26,7 +26,7 @@ class CSAFAnalyser:
                 invalid_file = False
         if invalid_file:
             raise FileNotFoundError
-        self.data = json.load(open(self.filename))
+        self.data = json.load(open(self.filename, encoding="utf-8"))
         self.product_list = {}
 
     def validate(self):

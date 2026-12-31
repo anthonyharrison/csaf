@@ -21,7 +21,7 @@ class CSAFParser:
                 invalid_file = False
         if invalid_file:
             raise FileNotFoundError
-        self.data = json.load(open(self.filename))
+        self.data = json.load(open(self.filename, encoding="utf-8"))
         self.metadata={}
         self.product={}
         self.vulnerabilities=[]
