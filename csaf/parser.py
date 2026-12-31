@@ -49,7 +49,11 @@ class CSAFParser:
         if "notes" in document:
             notes = []
             for note in document["notes"]:
-                note_ref = {'title': note["title"], 'text' : note['text'], 'category': note['category']}
+                note_ref = {
+                    'title': note.get("title", ""),
+                    'text': note['text'],
+                    'category': note['category'],
+                }
                 notes.append(note_ref)
             self.metadata["notes"] = notes
         if "publisher" in document:
@@ -102,10 +106,35 @@ class CSAFParser:
     def _process_product(self):
         if len(self.data) == 0:
             return
-        product = self.data["product_tree"]
-        for d in product["branches"]:
+        product = self.data.get("product_tree", {})
+        for d in product.get("branches", []):
             element = {}
             self._process_branch(d, element)
+        # Products can also be listed directly, outside of any branch
+        for full_product in product.get("full_product_names", []):
+            id = full_product.get("product_id", None)
+            if id is not None and id not in self.product:
+                item = {}
+                item["vendor"] = None
+                item["product"] = full_product.get("name", "Not defined")
+                item["version"] = self._get_product_version(full_product)
+                item["family"] = ""
+                self.product[id] = item
+
+    def _get_product_version(self, product):
+        pid = product.get("product_identification_helper", {})
+        if "cpe" in pid:
+            cpe_items = pid["cpe"].split(":")
+            if len(cpe_items) > 4 and cpe_items[1] == "/a":
+                # Example is cpe:/a:redhat:rhel_eus:8.2::realtime
+                return cpe_items[4]
+            elif len(cpe_items) > 5 and cpe_items[1] == "2.3":
+                # Example is cpe:2.3:a:redhat:rhel_eus:8.2::realtime
+                return cpe_items[5]
+        elif "purl" in pid:
+            purl_info = PackageURL.from_string(pid["purl"])
+            return purl_info.to_dict()["version"]
+        return None
 
     def _process_branch_element(self, branch_element, element):
         category = branch_element.get("category", None)
@@ -121,20 +150,9 @@ class CSAFParser:
                 element = self._process_branch(branch, element)
                 if "product" in branch:
                     element["product_id"] = branch["product"]["product_id"]
-                    if "product_identification_helper" in branch["product"]:
-                        pid = branch["product"]["product_identification_helper"]
-                        if "cpe" in pid:
-                            cpe_info = pid["cpe"]
-                            cpe_items = cpe_info.split(":")
-                            if cpe_items[1] == "/a":
-                                # Example is cpe:/a:redhat:rhel_eus:8.2::realtime
-                                element["product_version"] = cpe_items[4]
-                            elif cpe_items[1] == "2.3":
-                                # Example is cpe:2.3:a:redhat:rhel_eus:8.2::realtime
-                                element["product_version"] = cpe_items[5]
-                        elif "purl" in pid:
-                            purl_info = PackageURL.from_string(pid["purl"])
-                            element["product_version"] = purl_info.to_dict()["version"]
+                    product_version = self._get_product_version(branch["product"])
+                    if product_version is not None:
+                        element["product_version"] = product_version
                     item = {}
                     item["vendor"] = element.get("vendor", None)
                     item["product"] = element.get("product_name", "Not defined")
@@ -152,9 +170,10 @@ class CSAFParser:
         if len(self.data) == 0:
             return
         vuln_info = Vulnerability(validation="csaf")
-        for vulnerability in self.data["vulnerabilities"]:
+        for vulnerability in self.data.get("vulnerabilities", []):
             vuln_info.initialise()
-            vuln_info.set_id(vulnerability["cve"])
+            if "cve" in vulnerability:
+                vuln_info.set_id(vulnerability["cve"])
             if "title" in vulnerability:
                 vuln_info.set_value("title", vulnerability["title"])
             if "cwe" in vulnerability:
@@ -168,15 +187,20 @@ class CSAFParser:
                 for flag in vulnerability["flags"]:
                     if "label" in flag:
                         vuln_info.set_value("justification", flag["label"])
-                    vuln_info.set_value("created", flag["date"])
-                    for product in flag["product_ids"]:
+                    if "date" in flag:
+                        vuln_info.set_value("created", flag["date"])
+                    for product in flag.get("product_ids", []):
                         vuln_info.set_value("Product", product)
             if "ids" in vulnerability:
                 for id in vulnerability["ids"]:
                     vuln_info.set_value("system_name", vulnerability["text"])
             if "references" in vulnerability:
                 for reference in vulnerability["references"]:
-                    vuln_info.set_value(reference["category"], [reference.get("summary",""), reference.get("url","")])
+                    # category is optional and defaults to "external"
+                    vuln_info.set_value(
+                        reference.get("category", "external"),
+                        [reference.get("summary", ""), reference.get("url", "")],
+                    )
             if "release_date" in vulnerability:
                 vuln_info.set_value("release_date", vulnerability["release_date"])
             if "threats" in vulnerability:
