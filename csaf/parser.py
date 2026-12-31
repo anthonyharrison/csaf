@@ -173,7 +173,7 @@ class CSAFParser:
                         vuln_info.set_value("Product", product)
             if "ids" in vulnerability:
                 for id in vulnerability["ids"]:
-                    vuln_info.set_value("system_name", vulnerability["text"])
+                    vuln_info.set_value("system_name", id["text"])
             if "references" in vulnerability:
                 for reference in vulnerability["references"]:
                     vuln_info.set_value(reference["category"], [reference.get("summary",""), reference.get("url","")])
